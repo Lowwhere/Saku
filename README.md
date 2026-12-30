@@ -13,8 +13,6 @@
   <a href="https://github.com/Lowwhere/Saku/stargazers">
     <img src="https://img.shields.io/github/stars/Lowwhere/Saku?style=for-the-badge&logo=github&label=Stars&labelColor=19110F&color=F7A79D" alt="GitHub Stars" />
   </a>
-  <a href="https://github.com/Lowwhere/Saku/releases/latest">
-    <img src="https://img.shields.io/github/downloads/Lowwhere/Saku/total?style=for-the-badge&logo=android&label=Download&labelColor=19110F&color=F7A79D" alt="Total Download" />
   </a>
   <a href="https://github.com/Lowwhere/Saku/releases/latest">
     <img src="https://img.shields.io/github/v/release/Lowwhere/Saku?style=for-the-badge&logo=github&label=Release&labelColor=19110F&color=F7A79D" alt="Release Terbaru" />
