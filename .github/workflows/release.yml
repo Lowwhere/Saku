@@ -1,0 +1,124 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Build & Release APK
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android platform & build tools
+        run: |
+          yes | sdkmanager --licenses > /dev/null 2>&1 || true
+          sdkmanager --install "platforms;android-35" "build-tools;35.0.0" "platform-tools"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Make Gradle wrapper executable
+        run: chmod +x ./gradlew
+
+      - name: Read app version
+        id: version
+        run: |
+          set -euo pipefail
+          VERSION_NAME=$(sed -nE 's/^[[:space:]]*versionName[[:space:]]*=[[:space:]]*"([^"]+)".*/\1/p' app/build.gradle.kts | head -n 1)
+          VERSION_CODE=$(sed -nE 's/^[[:space:]]*versionCode[[:space:]]*=[[:space:]]*([0-9]+).*/\1/p' app/build.gradle.kts | head -n 1)
+
+          if [ -z "$VERSION_NAME" ] || [ -z "$VERSION_CODE" ]; then
+            echo "::error::Gagal membaca versionName/versionCode dari app/build.gradle.kts"
+            exit 1
+          fi
+
+          if [ "${GITHUB_REF_NAME}" != "v${VERSION_NAME}" ]; then
+            echo "::error::Tag ${GITHUB_REF_NAME} tidak cocok dengan versionName ${VERSION_NAME}. Naikkan versionName atau gunakan tag v${VERSION_NAME}."
+            exit 1
+          fi
+
+          echo "name=${VERSION_NAME}" >> "$GITHUB_OUTPUT"
+          echo "code=${VERSION_CODE}" >> "$GITHUB_OUTPUT"
+          echo "Versi: ${VERSION_NAME} (${VERSION_CODE})"
+
+      - name: Build debug APK & run unit tests
+        run: ./gradlew assembleDebug testDebugUnitTest --no-daemon --stacktrace
+
+      - name: Prepare release files
+        run: |
+          set -euo pipefail
+          APK="dist/Saku-${{ steps.version.outputs.name }}-debug.apk"
+          mkdir -p dist
+          cp app/build/outputs/apk/debug/app-debug.apk "$APK"
+          sha256sum "$APK" | tee SHA256SUMS.txt
+
+      - name: Upload to VirusTotal (optional)
+        id: virustotal
+        env:
+          VIRUSTOTAL_API_KEY: ${{ secrets.VIRUSTOTAL_API_KEY }}
+        run: |
+          set -euo pipefail
+          APK="dist/Saku-${{ steps.version.outputs.name }}-debug.apk"
+          SHA=$(sha256sum "$APK" | awk '{print $1}')
+          echo "sha=$SHA" >> "$GITHUB_OUTPUT"
+
+          if [ -z "${VIRUSTOTAL_API_KEY:-}" ]; then
+            echo "::notice::Secret VIRUSTOTAL_API_KEY belum diatur. Unggahan ke VirusTotal dilewati."
+            exit 0
+          fi
+
+          if RESPONSE=$(curl -sS --fail-with-body -X POST \
+            "https://www.virustotal.com/api/v3/files" \
+            -H "x-apikey: ${VIRUSTOTAL_API_KEY}" \
+            -F "file=@${APK}"); then
+            echo "APK berhasil diunggah ke VirusTotal."
+            echo "Laporan: https://www.virustotal.com/gui/file/${SHA}"
+          else
+            echo "::warning::Gagal mengunggah APK ke VirusTotal. Rilis tetap dilanjutkan."
+            echo "$RESPONSE" || true
+          fi
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          name: Saku v${{ steps.version.outputs.name }}
+          tag_name: ${{ github.ref_name }}
+          generate_release_notes: true
+          body: |
+            ## Saku v${{ steps.version.outputs.name }}
+
+            Aplikasi keuangan pribadi Android yang offline dan berbahasa Indonesia.
+
+            ### Unduhan
+            - **APK debug:** `Saku-${{ steps.version.outputs.name }}-debug.apk`
+            - **SHA-256:** `${{ steps.virustotal.outputs.sha }}`
+            - **VirusTotal:** https://www.virustotal.com/gui/file/${{ steps.virustotal.outputs.sha }}
+
+            > APK ini menggunakan debug signing. Untuk distribusi publik, gunakan release signing.
+          files: |
+            dist/Saku-${{ steps.version.outputs.name }}-debug.apk
+            SHA256SUMS.txt
+          fail_on_unmatched_files: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

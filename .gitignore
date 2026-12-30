@@ -1,0 +1,36 @@
+# Gradle
+.gradle/
+.kotlin/
+build/
+app/build/
+
+# Lokal
+local.properties
+# Referensi desain (tidak dipakai aplikasi)
+Design/
+
+# Android Studio / IntelliJ
+.idea/
+*.iml
+*.ipr
+*.iws
+captures/
+.externalNativeBuild/
+.cxx/
+
+# Output build
+*.apk
+*.aab
+*.ap_
+*.dex
+/app/release/
+# APK siap pasang di folder dist tetap disertakan
+!dist/*.apk
+
+# Signing
+*.jks
+*.keystore
+
+# Sistem operasi
+.DS_Store
+Thumbs.db
